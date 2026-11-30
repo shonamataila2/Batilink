@@ -4,9 +4,18 @@
   const statut = document.getElementById("annonces-status");
 
   if (!zone || !statut) return;
+  let versionChargement = 0;
 
-  function afficherMessage(message) {
+  function afficherMessage(message, reessayer = false) {
     statut.textContent = message;
+    if (reessayer) {
+      const bouton = document.createElement('button');
+      bouton.type = 'button';
+      bouton.className = 'btn secondary';
+      bouton.textContent = 'Réessayer';
+      bouton.addEventListener('click', chargerAnnonces);
+      statut.append(' ', bouton);
+    }
   }
 
   function creerElement(tag, texte) {
@@ -16,7 +25,9 @@
   }
 
   async function chargerAnnonces() {
+    const version = ++versionChargement;
     zone.replaceChildren();
+    afficherMessage('Chargement des annonces…');
     try {
       const config = window.batilinkConfig;
 
@@ -37,7 +48,8 @@ if (!client) {
       const { data: session, error: authError } =
         await client.auth.getUser();
 
-      if (authError || !session.user) {
+      if (version !== versionChargement) return;
+      if (authError || !session?.user) {
         afficherMessage("Connectez-vous pour consulter les annonces.");
         return;
       }
@@ -50,9 +62,10 @@ const { data: professionnel, error: proError } =
     .eq("user_id", session.user.id)
     .maybeSingle();
 
+if (version !== versionChargement) return;
 if (proError) {
   console.error("Erreur dossier professionnel :", proError);
-  afficherMessage("Impossible de vérifier votre dossier pour le moment.");
+  afficherMessage("Impossible de vérifier votre dossier pour le moment.", true);
   return;
 }
 
@@ -79,6 +92,7 @@ if (professionnel.status !== "verified") {
 
 .select("id,trade,commune,description,budget,start_date");
 
+      if (version !== versionChargement) return;
       if (error) throw error;
 
       zone.replaceChildren();
@@ -155,8 +169,9 @@ carte.append(boutonInteret, retourInteret);
       });
 
     } catch (erreur) {
+      if (version !== versionChargement) return;
       console.error("BatiLink annonces :", erreur);
-      afficherMessage("Impossible de charger les annonces.");
+      afficherMessage("Impossible de charger les annonces.", true);
     }
   }
 const authClient = window.batilinkClient;
@@ -164,8 +179,15 @@ const authClient = window.batilinkClient;
 if (authClient) {
   authClient.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
+      versionChargement++;
       zone.replaceChildren();
       afficherMessage("Connectez-vous pour consulter les annonces.");
+    }
+    if (event === "SIGNED_IN") {
+      const version = ++versionChargement;
+      setTimeout(() => {
+        if (version === versionChargement) chargerAnnonces();
+      }, 0);
     }
   });
 }
